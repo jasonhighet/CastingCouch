@@ -1,6 +1,8 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <algorithm>
+#include <cmath>
 #include <optional>
 #include <string>
 #include <vector>
@@ -76,8 +78,8 @@ struct HarmonicQuery
     KeyScope keyScope = KeyScope::SameModeOnly;
 
     bool filterByBpm = true;
-    double targetBpm = 124.0;
-    double bpmTolerancePercent = 30.0; // strict +/- % window around targetBpm (no half/double time)
+    double targetBpm = 100.0;
+    double bpmTolerancePercent = 30.0; // +/- % window around targetBpm, both folded with BpmUtils::normalise
 
     int sampleTypeFilter = 1; // 0 = All, 1 = Loops Only, 2 = One-Shots Only
     int maxResults = 25000;
@@ -187,6 +189,53 @@ struct PitchUtils
 
         outSemitoneShift = dist;
         return true;
+    }
+};
+
+// BPM folding (same rule as Halloumi.Shuffler's BpmHelper.NormaliseBpm):
+// halve while above kUpper, double while below kLower, so a 140 loop is treated as 70.
+// The database keeps the detected BPM; the folded value is worked out wherever a sample's
+// tempo is used (browser display, BPM filter/sort, playback and bounces, set-master-from-sample).
+struct BpmUtils
+{
+    static constexpr double kUpper = 136.5;
+    static constexpr double kLower = kUpper / 2.0;
+
+    static double normalise(double bpm) noexcept
+    {
+        bpm = std::abs(bpm);
+        if (!(bpm > 0.0) || !std::isfinite(bpm))
+            return bpm;
+        while (bpm > kUpper)
+            bpm *= 0.5;
+        while (bpm < kLower)
+            bpm *= 2.0;
+        return bpm;
+    }
+
+    static juce::String toDisplayString(double bpm)
+    {
+        const double shown = normalise(bpm);
+        return juce::String(shown, (shown == std::floor(shown)) ? 0 : 1);
+    }
+
+    // SQL expression giving normalise(column) for stored BPMs in the 30..300 range.
+    static juce::String sqlNormalised(const juce::String& column)
+    {
+        const juce::String u(kUpper), l(kLower);
+        return "(CASE WHEN " + column + " > " + juce::String(kUpper * 2.0) + " THEN " + column + " / 4.0"
+               " WHEN " + column + " > " + u + " THEN " + column + " / 2.0"
+               " WHEN " + column + " < " + juce::String(kLower / 2.0) + " THEN " + column + " * 4.0"
+               " WHEN " + column + " < " + l + " THEN " + column + " * 2.0"
+               " ELSE " + column + " END)";
+    }
+
+    // Distance between two tempos after folding, allowing for the wrap at the kLower/kUpper edge.
+    static double distance(double bpm, double targetBpm) noexcept
+    {
+        const double a = normalise(bpm);
+        const double t = normalise(targetBpm);
+        return std::min({ std::abs(a - t), std::abs(a * 2.0 - t), std::abs(a - t * 2.0) });
     }
 };
 

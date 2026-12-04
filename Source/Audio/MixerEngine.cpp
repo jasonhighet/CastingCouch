@@ -241,9 +241,12 @@ std::shared_ptr<LoadedAudioAsset> MixerEngine::decodeAndResampleAsset(const Samp
         asset->stereoBuffer = std::move(rawBuffer);
     }
 
+    // Use the listed (halved/doubled) BPM as the sample's tempo, so it plays unstretched
+    // when the master matches the number shown in the browser.
     double srcBpm = record.bpm.value_or(120.0);
     if (srcBpm < 30.0 || srcBpm > 260.0)
         srcBpm = 120.0;
+    srcBpm = BpmUtils::normalise(srcBpm);
     asset->sourceBpm = srcBpm;
 
     double durSec = static_cast<double>(asset->stereoBuffer.getNumSamples()) / currentSampleRate;

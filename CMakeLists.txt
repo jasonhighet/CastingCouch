@@ -67,6 +67,9 @@ target_compile_definitions(sqlite3_static PUBLIC
     SQLITE_OMIT_LOAD_EXTENSION=1
 )
 
+# VST2: clean-room compatibility headers, not Steinberg's SDK (see third_party/README.md)
+juce_set_vst2_sdk_path(${CMAKE_CURRENT_SOURCE_DIR}/third_party/vst2compat)
+
 # Define the JUCE Plugin & Standalone targets
 juce_add_plugin(CastingCouch
     COMPANY_NAME "CastingCouch Audio"
@@ -79,7 +82,8 @@ juce_add_plugin(CastingCouch
     COPY_PLUGIN_AFTER_BUILD FALSE
     PLUGIN_MANUFACTURER_CODE CCau
     PLUGIN_CODE CCst
-    FORMATS VST3 Standalone
+    FORMATS VST VST3 Standalone
+    VST2_CATEGORY kPlugCategSynth
     PRODUCT_NAME "CastingCouch"
 )
 

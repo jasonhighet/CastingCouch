@@ -92,7 +92,7 @@ private:
     std::atomic<bool> localTransportPlaying { true };
     std::atomic<bool> effectivelyPlaying { true };
 
-    std::atomic<double> masterBpm { 124.0 };
+    std::atomic<double> masterBpm { 100.0 };
     std::atomic<float> masterGainDb { 0.0f };
     std::atomic<int> quantizeGrid { static_cast<int>(QuantizeGrid::OneBar) };
 

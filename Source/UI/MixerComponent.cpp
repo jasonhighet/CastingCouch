@@ -335,7 +335,7 @@ void SlotRowComponent::paint(juce::Graphics& g)
         g.setFont(juce::FontOptions(12.5f, juce::Font::bold));
         juce::String title = asset->metadata.fileName;
         if (asset->metadata.bpm.has_value())
-            title += "  [" + juce::String(*asset->metadata.bpm, 0) + " BPM]";
+            title += "  [" + juce::String(BpmUtils::normalise(*asset->metadata.bpm), 0) + " BPM]";
         g.drawText(title, waveBounds.reduced(8, 0), juce::Justification::centredLeft, true);
     }
     else

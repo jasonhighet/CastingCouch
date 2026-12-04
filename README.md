@@ -31,7 +31,7 @@ CastingCouch is a JUCE 8 (C++20) VST3 plugin and standalone desktop application 
 
 ---
 
-## Building (`VST3` & `Standalone`)
+## Building (`VST2`, `VST3` & `Standalone`)
 
 ```powershell
 # If Visual Studio's C++ workload & CMake are already installed:
@@ -40,3 +40,8 @@ CastingCouch is a JUCE 8 (C++20) VST3 plugin and standalone desktop application 
 # To automatically install CMake + the Visual Studio C++ Desktop workload first:
 .\build.ps1 -InstallBuildTools -Configuration Release -InstallVst3
 ```
+
+The VST2 build is `build\CastingCouch_artefacts\Release\VST\CastingCouch.dll` (64-bit). Copy it to your host's VST2
+plug-in folder; `deploy.ps1` doesn't install it. It is built with the clean-room compatibility headers in
+`third_party/vst2compat`, not Steinberg's VST 2.4 SDK (see `third_party/README.md`), so it is for personal use only:
+distributing a VST2 plug-in needs a licence from Steinberg.

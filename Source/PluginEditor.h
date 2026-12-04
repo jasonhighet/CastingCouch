@@ -26,6 +26,8 @@ private:
     void updateHarmonyInEngineAndBrowser();
     void chooseSampleFolder();
     void toggleMaximize();
+    void setMasterBpmFromUI(double bpm);
+    void showBpmInBox(double bpm);
 
     CastingCouchAudioProcessor& audioProcessor;
     StudioLookAndFeel studioLnf;
@@ -33,7 +35,7 @@ private:
     // Master Header Controls
     juce::TextButton playStopBtn { "PLAY" };
     juce::ToggleButton hostSyncBtn { "Host Sync" };
-    juce::Slider bpmSlider;
+    juce::ComboBox bpmBox; // editable: pick a common tempo or type one
     juce::ComboBox quantizeBox;
     juce::ComboBox rootKeyBox;
     juce::ComboBox scaleModeBox;

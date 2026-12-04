@@ -438,12 +438,27 @@ std::vector<SampleRecord> SampleDatabase::querySamples(const HarmonicQuery& quer
         }
     }
 
-    // Strict BPM window: +/- tolerance around target tempo (no half/double time)
+    // BPM window: +/- tolerance around the target, comparing folded (listed) tempos. Folded values
+    // live in [kLower, kUpper], so a window that spills past either edge wraps into the other end.
     if (query.filterByBpm && query.targetBpm > 20.0)
     {
-        const double delta = query.targetBpm * (query.bpmTolerancePercent / 100.0);
-        whereClauses.add("s.bpm BETWEEN " + juce::String(query.targetBpm - delta, 3) +
-                         " AND " + juce::String(query.targetBpm + delta, 3));
+        const double target = BpmUtils::normalise(query.targetBpm);
+        const double delta = target * (query.bpmTolerancePercent / 100.0);
+        const double lo = target - delta;
+        const double hi = target + delta;
+        const juce::String folded = BpmUtils::sqlNormalised("s.bpm");
+        auto range = [&folded](double a, double b)
+        {
+            return folded + " BETWEEN " + juce::String(a, 3) + " AND " + juce::String(b, 3);
+        };
+
+        juce::StringArray ranges;
+        ranges.add(range(lo, hi));
+        if (hi > BpmUtils::kUpper)
+            ranges.add(range(BpmUtils::kLower, hi / 2.0));
+        if (lo < BpmUtils::kLower)
+            ranges.add(range(lo * 2.0, BpmUtils::kUpper));
+        whereClauses.add("(" + ranges.joinIntoString(" OR ") + ")");
     }
 
     if (!whereClauses.isEmpty())
@@ -512,8 +527,8 @@ std::vector<SampleRecord> SampleDatabase::querySamples(const HarmonicQuery& quer
 
             if (a.bpm.has_value() && b.bpm.has_value() && query.targetBpm > 0.0)
             {
-                double diffA = std::abs(*a.bpm - query.targetBpm);
-                double diffB = std::abs(*b.bpm - query.targetBpm);
+                double diffA = BpmUtils::distance(*a.bpm, query.targetBpm);
+                double diffB = BpmUtils::distance(*b.bpm, query.targetBpm);
                 if (std::abs(diffA - diffB) > 0.5)
                     return diffA < diffB;
             }

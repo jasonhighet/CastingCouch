@@ -184,7 +184,7 @@ void CastingCouchAudioProcessor::resetState()
     }
 
     mixerEngine.setTargetHarmony(2, ScaleMode::Minor); // D minor
-    mixerEngine.setMasterBpm(124.0);
+    mixerEngine.setMasterBpm(100.0);
     mixerEngine.setMasterGainDb(0.0f);
     mixerEngine.setHostSyncEnabled(true);
     mixerEngine.setQuantizeGrid(MixerEngine::QuantizeGrid::OneBar);
@@ -206,7 +206,7 @@ void CastingCouchAudioProcessor::setStateInformation(const void* data, int sizeI
     int tRoot = xmlState->getIntAttribute("targetRoot", 2);
     auto tMode = static_cast<ScaleMode>(xmlState->getIntAttribute("targetMode", static_cast<int>(ScaleMode::Minor)));
     mixerEngine.setTargetHarmony(tRoot, tMode);
-    mixerEngine.setMasterBpm(xmlState->getDoubleAttribute("masterBpm", 124.0));
+    mixerEngine.setMasterBpm(xmlState->getDoubleAttribute("masterBpm", 100.0));
     mixerEngine.setMasterGainDb(static_cast<float>(xmlState->getDoubleAttribute("masterGainDb", 0.0)));
     mixerEngine.setHostSyncEnabled(xmlState->getBoolAttribute("hostSync", true));
     int qg = xmlState->getIntAttribute("quantizeGrid", static_cast<int>(MixerEngine::QuantizeGrid::OneBar));

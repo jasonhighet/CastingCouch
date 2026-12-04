@@ -78,7 +78,7 @@ void SampleTreeItem::paintItem(juce::Graphics& g, int width, int height)
     juce::String bpmStr = "--";
     if (sample.bpm.has_value())
     {
-        bpmStr = juce::String(*sample.bpm, (*sample.bpm == std::floor(*sample.bpm)) ? 0 : 1);
+        bpmStr = BpmUtils::toDisplayString(*sample.bpm);
         if (sample.source == MetadataSource::Asd)
             bpmStr += "*";
         else if (sample.source == MetadataSource::Inferred)
@@ -154,6 +154,11 @@ void SampleTreeItem::itemClicked(const juce::MouseEvent& e)
             menu.addSubMenu("Separate Stem to Next Slot", stemSub);
         }
 
+        if (sample.bpm.has_value())
+        {
+            menu.addSeparator();
+            menu.addItem(104, "Set Master BPM to " + BpmUtils::toDisplayString(*sample.bpm));
+        }
         menu.addSeparator();
         menu.addItem(101, "Open in File Explorer");
         menu.addSeparator();
@@ -183,6 +188,10 @@ void SampleTreeItem::itemClicked(const juce::MouseEvent& e)
                 else if (result == 101)
                 {
                     juce::File(rec.filePath).revealToUser();
+                }
+                else if (result == 104 && rec.bpm.has_value() && safeBrowser->onSetMasterBpm)
+                {
+                    safeBrowser->onSetMasterBpm(BpmUtils::normalise(*rec.bpm));
                 }
                 else if (result == 103 && safeBrowser->onDeleteSample)
                 {

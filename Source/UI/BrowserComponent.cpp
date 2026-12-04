@@ -616,7 +616,7 @@ void BrowserComponent::paintCell(juce::Graphics& g, int rowNumber, int columnId,
             if (rec.bpm.has_value())
             {
                 g.setColour(Theme::textPrimary);
-                juce::String bpmStr = juce::String(*rec.bpm, (*rec.bpm == std::floor(*rec.bpm)) ? 0 : 1);
+                juce::String bpmStr = BpmUtils::toDisplayString(*rec.bpm);
                 if (rec.source == MetadataSource::Asd)
                     bpmStr += " *";
                 else if (rec.source == MetadataSource::Inferred)
@@ -742,6 +742,11 @@ void BrowserComponent::cellClicked(int rowNumber, int columnId, const juce::Mous
             menu.addSubMenu("Separate Stem to Next Slot", stemSub);
         }
 
+        if (rec.bpm.has_value())
+        {
+            menu.addSeparator();
+            menu.addItem(104, "Set Master BPM to " + BpmUtils::toDisplayString(*rec.bpm));
+        }
         menu.addSeparator();
         menu.addItem(101, "Open in File Explorer");
         menu.addItem(102, "Show in Tree View");
@@ -775,6 +780,10 @@ void BrowserComponent::cellClicked(int rowNumber, int columnId, const juce::Mous
                 else if (result == 102)
                 {
                     safeThis->revealSampleInTree(rec.filePath);
+                }
+                else if (result == 104 && rec.bpm.has_value() && safeThis->onSetMasterBpm)
+                {
+                    safeThis->onSetMasterBpm(BpmUtils::normalise(*rec.bpm));
                 }
                 else if (result == 103 && safeThis->onDeleteSample)
                 {

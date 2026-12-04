@@ -39,19 +39,21 @@ CastingCouchAudioProcessorEditor::CastingCouchAudioProcessorEditor(CastingCouchA
     };
     addAndMakeVisible(hostSyncBtn);
 
-    // BPM Slider
-    bpmSlider.setSliderStyle(juce::Slider::IncDecButtons);
-    bpmSlider.setRange(40.0, 240.0, 0.5);
-    bpmSlider.setValue(mixer.getMasterBpm(), juce::dontSendNotification);
-    bpmSlider.setTextBoxStyle(juce::Slider::TextBoxLeft, false, 64, 24);
-    bpmSlider.setTextValueSuffix(" BPM");
-    bpmSlider.onValueChange = [this]()
+    // Master BPM: drop-down of common tempos (65-130 in 5s), text still editable
+    for (int bpm = 65, id = 1; bpm <= 130; bpm += 5, ++id)
+        bpmBox.addItem(juce::String(bpm), id);
+    bpmBox.setEditableText(true);
+    bpmBox.setTooltip("Master BPM - pick a tempo or type one (40-240)");
+    showBpmInBox(mixer.getMasterBpm());
+    bpmBox.onChange = [this]()
     {
-        double bpm = bpmSlider.getValue();
-        audioProcessor.getMixer().setMasterBpm(bpm);
-        browserComponent.setTargetBpm(bpm);
+        const double typed = bpmBox.getText().retainCharacters("0123456789.").getDoubleValue();
+        if (typed > 0.0)
+            setMasterBpmFromUI(typed);
+        else
+            showBpmInBox(audioProcessor.getMixer().getMasterBpm()); // reject junk text
     };
-    addAndMakeVisible(bpmSlider);
+    addAndMakeVisible(bpmBox);
 
     // Quantize Grid
     quantizeBox.addItem("Quant: 1 Bar", 1);
@@ -232,6 +234,7 @@ CastingCouchAudioProcessorEditor::CastingCouchAudioProcessorEditor(CastingCouchA
         });
     };
     browserComponent.onDeleteSample = triggerDeleteSample;
+    browserComponent.onSetMasterBpm = [this](double bpm) { setMasterBpmFromUI(bpm); };
     mixerComponent.onDeleteSample = triggerDeleteSample;
 
     // Connect Scanner callbacks
@@ -362,6 +365,21 @@ void CastingCouchAudioProcessorEditor::chooseSampleFolder()
     });
 }
 
+void CastingCouchAudioProcessorEditor::setMasterBpmFromUI(double bpm)
+{
+    auto& mixer = audioProcessor.getMixer();
+    mixer.setMasterBpm(bpm); // clamps to 40-240
+    const double applied = mixer.getMasterBpm();
+    showBpmInBox(applied);
+    browserComponent.setTargetBpm(applied);
+}
+
+void CastingCouchAudioProcessorEditor::showBpmInBox(double bpm)
+{
+    const double rounded = std::round(bpm * 10.0) / 10.0;
+    bpmBox.setText(juce::String(rounded, (rounded == std::floor(rounded)) ? 0 : 1), juce::dontSendNotification);
+}
+
 void CastingCouchAudioProcessorEditor::timerCallback()
 {
     auto& mixer = audioProcessor.getMixer();
@@ -370,9 +388,9 @@ void CastingCouchAudioProcessorEditor::timerCallback()
     if (mixer.isHostCurrentlyProvidingTempo())
     {
         double hostBpm = mixer.getMasterBpm();
-        if (std::abs(bpmSlider.getValue() - hostBpm) > 0.05)
+        if (std::abs(bpmBox.getText().getDoubleValue() - hostBpm) > 0.05)
         {
-            bpmSlider.setValue(hostBpm, juce::dontSendNotification);
+            showBpmInBox(hostBpm);
             browserComponent.setTargetBpm(hostBpm);
         }
     }
@@ -436,7 +454,7 @@ void CastingCouchAudioProcessorEditor::resized()
     headerRow.removeFromLeft(6);
     hostSyncBtn.setBounds(headerRow.removeFromLeft(84));
     headerRow.removeFromLeft(4);
-    bpmSlider.setBounds(headerRow.removeFromLeft(116));
+    bpmBox.setBounds(headerRow.removeFromLeft(116));
     headerRow.removeFromLeft(8);
     quantizeBox.setBounds(headerRow.removeFromLeft(108));
     headerRow.removeFromLeft(10);
@@ -586,7 +604,7 @@ void CastingCouchAudioProcessorEditor::updateUIFromProcessorState()
     rootKeyBox.setSelectedId(curRoot < 0 ? 1 : curRoot + 2, juce::dontSendNotification);
     scaleModeBox.setSelectedId(mixer.getTargetScaleMode() == ScaleMode::Major ? 2 : 1, juce::dontSendNotification);
     scaleModeBox.setEnabled(curRoot >= 0);
-    bpmSlider.setValue(mixer.getMasterBpm(), juce::dontSendNotification);
+    showBpmInBox(mixer.getMasterBpm());
     browserComponent.setTargetBpm(mixer.getMasterBpm());
     masterGainSlider.setValue(mixer.getMasterGainDb(), juce::dontSendNotification);
     hostSyncBtn.setToggleState(mixer.isHostSyncEnabled(), juce::dontSendNotification);

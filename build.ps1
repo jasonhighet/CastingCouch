@@ -101,14 +101,16 @@ if (-not (Test-Path $CacheFile)) {
     & $cmakeExe -S "$ProjectRoot" -B "$BuildDir" -G "Visual Studio 17 2022" -A x64
 }
 
-Write-Host "Building CastingCouch (VST3 + Standalone) in $Configuration mode..." -ForegroundColor Cyan
+Write-Host "Building CastingCouch (VST2 + VST3 + Standalone) in $Configuration mode..." -ForegroundColor Cyan
 & $cmakeExe --build "$BuildDir" --config $Configuration --parallel
 
 $Vst3Artifact = Join-Path $BuildDir "CastingCouch_artefacts\$Configuration\VST3\CastingCouch.vst3"
+$Vst2Artifact = Join-Path $BuildDir "CastingCouch_artefacts\$Configuration\VST\CastingCouch.dll"
 $StandaloneArtifact = Join-Path $BuildDir "CastingCouch_artefacts\$Configuration\Standalone\CastingCouch.exe"
 
 Write-Host ""
 Write-Host "Build Succeeded!" -ForegroundColor Green
+Write-Host "  VST2 Plugin   : $Vst2Artifact"
 Write-Host "  VST3 Plugin   : $Vst3Artifact"
 Write-Host "  Standalone App: $StandaloneArtifact"
 

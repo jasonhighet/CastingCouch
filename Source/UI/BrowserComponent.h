@@ -81,6 +81,7 @@ public:
     std::function<void()> onSlotsChanged;
     std::function<void(const SampleRecord& rec, StemOption option)> onSeparateStem;
     std::function<void(const SampleRecord& rec)> onDeleteSample;
+    std::function<void(double bpm)> onSetMasterBpm; // listed (folded) BPM of a sample
 
     void timerCallback() override;
 
