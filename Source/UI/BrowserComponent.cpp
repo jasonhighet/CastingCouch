@@ -339,6 +339,7 @@ void BrowserComponent::refreshGenreList()
 void BrowserComponent::runQuery()
 {
     results = database.querySamples(currentQuery);
+    queriedBpm = currentQuery.targetBpm;
     table.updateContent();
     table.repaint();
 
@@ -352,6 +353,17 @@ void BrowserComponent::runQuery()
 
 void BrowserComponent::rebuildTree()
 {
+    // Keep where the user was (open folders, scroll position, selected loop) across the rebuild: the results
+    // are re-queried whenever a filter or the host's tempo or key changes.
+    std::unique_ptr<juce::XmlElement> previousState;
+    juce::String previousSelection;
+    if (rootTreeItem != nullptr)
+    {
+        previousState = treeView.getOpennessState(true);
+        if (auto* selected = dynamic_cast<SampleTreeItem*>(treeView.getSelectedItem(0)))
+            previousSelection = selected->sample.filePath;
+    }
+
     treeView.setRootItem(nullptr);
     rootTreeItem.reset();
 
@@ -474,6 +486,26 @@ void BrowserComponent::rebuildTree()
 
     treeView.setRootItem(rootTreeItem.get());
     treeView.setRootItemVisible(false);
+
+    if (previousState != nullptr)
+    {
+        treeView.restoreOpennessState(*previousState, false);
+
+        if (previousSelection.isNotEmpty())
+        {
+            std::function<SampleTreeItem*(juce::TreeViewItem*)> findSample = [&](juce::TreeViewItem* item) -> SampleTreeItem*
+            {
+                if (auto* sampleItem = dynamic_cast<SampleTreeItem*>(item))
+                    return sampleItem->sample.filePath == previousSelection ? sampleItem : nullptr;
+                for (int i = 0; i < item->getNumSubItems(); ++i)
+                    if (auto* found = findSample(item->getSubItem(i)))
+                        return found;
+                return nullptr;
+            };
+            if (auto* found = findSample(rootTreeItem.get()))
+                found->setSelected(true, true, juce::dontSendNotification);
+        }
+    }
 }
 
 void BrowserComponent::setTargetHarmony(int rootPitchClass, ScaleMode mode)
@@ -544,7 +576,10 @@ void BrowserComponent::updateScopeLabels()
 void BrowserComponent::setTargetBpm(double bpm)
 {
     currentQuery.targetBpm = bpm;
-    if (currentQuery.filterByBpm)
+
+    // A host's tempo wobbles (a drifting track, beat-matching): only search again when it has really moved, as
+    // the tempo window is several percent wide anyway.
+    if (currentQuery.filterByBpm && std::abs(bpm - queriedBpm) >= 0.5)
         runQuery();
 }
 

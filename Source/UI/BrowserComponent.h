@@ -105,6 +105,7 @@ private:
     HarmonicQuery currentQuery;
     std::vector<SampleRecord> results;
     bool isTreeMode = true;
+    double queriedBpm = 0.0; // the target BPM the results were last queried with
 
     juce::TextEditor searchBox;
     juce::ComboBox genreBox;

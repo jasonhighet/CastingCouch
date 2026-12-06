@@ -26,6 +26,7 @@ class RootTreeItem : public juce::TreeViewItem
 {
 public:
     bool mightContainSubItems() override { return true; }
+    juce::String getUniqueName() const override { return "root"; }
     int getItemHeight() const override { return 0; }
     void paintItem(juce::Graphics&, int, int) override {}
 };
@@ -41,6 +42,8 @@ public:
     }
 
     bool mightContainSubItems() override { return true; }
+    // folder names are unique among their siblings: lets the tree keep what's open when it's rebuilt
+    juce::String getUniqueName() const override { return folderName; }
     int getItemHeight() const override { return 24; }
 
     void paintItem(juce::Graphics& g, int width, int height) override
@@ -97,6 +100,7 @@ public:
     SampleTreeItem(const SampleRecord& r, BrowserComponent& b, MixerEngine& m);
 
     bool mightContainSubItems() override { return false; }
+    juce::String getUniqueName() const override { return sample.filePath; }
     int getItemHeight() const override { return 26; }
 
     void paintItem(juce::Graphics& g, int width, int height) override;
