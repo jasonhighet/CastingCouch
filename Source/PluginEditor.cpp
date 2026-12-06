@@ -108,6 +108,11 @@ CastingCouchAudioProcessorEditor::CastingCouchAudioProcessorEditor(CastingCouchA
     folderBtn.onClick = [this]() { chooseSampleFolder(); };
     addAndMakeVisible(folderBtn);
 
+    scanBtn.setTooltip("Scan the library folder for new and changed samples");
+    scanBtn.onClick = [this]() { audioProcessor.scanLibraryForChanges(); };
+    addAndMakeVisible(scanBtn);
+
+    rescanBtn.setTooltip("Read every sample in the library folder again");
     rescanBtn.onClick = [this]()
     {
         audioProcessor.setSampleLibraryFolder(audioProcessor.getSampleLibraryFolder(), true);
@@ -276,9 +281,25 @@ void CastingCouchAudioProcessorEditor::updateHarmonyInEngineAndBrowser()
 
     scaleModeBox.setEnabled(rootPc >= 0);
 
-    audioProcessor.getMixer().setTargetHarmony(rootPc, mode);
+    audioProcessor.setTargetHarmonyFromUI(rootPc, mode);
     browserComponent.setTargetHarmony(rootPc, mode);
     mixerComponent.refreshAllSlots();
+    lastHarmonyChangeCount = audioProcessor.getHarmonyChangeCount();
+}
+
+// The key was changed by the host (its Key / Mode parameters): show it and search with it
+void CastingCouchAudioProcessorEditor::showHarmonyFromEngine()
+{
+    auto& mixer = audioProcessor.getMixer();
+    const int root = mixer.getTargetRootPitchClass();
+    const ScaleMode mode = mixer.getTargetScaleMode() == ScaleMode::Major ? ScaleMode::Major : ScaleMode::Minor;
+
+    rootKeyBox.setSelectedId(root < 0 ? 1 : root + 2, juce::dontSendNotification);
+    scaleModeBox.setSelectedId(mode == ScaleMode::Major ? 2 : 1, juce::dontSendNotification);
+    scaleModeBox.setEnabled(root >= 0);
+    browserComponent.setTargetHarmony(root, mode);
+    mixerComponent.refreshAllSlots();
+    lastHarmonyChangeCount = audioProcessor.getHarmonyChangeCount();
 }
 
 void CastingCouchAudioProcessorEditor::parentHierarchyChanged()
@@ -385,6 +406,16 @@ void CastingCouchAudioProcessorEditor::timerCallback()
     auto& mixer = audioProcessor.getMixer();
     auto& scanner = audioProcessor.getScanner();
 
+    if (audioProcessor.getHarmonyChangeCount() != lastHarmonyChangeCount)
+        showHarmonyFromEngine();
+
+    // The transport can be started and stopped by the host (Halloumi Shuffler's play and pause)
+    if (playStopBtn.getToggleState() != mixer.isLocalPlaying())
+    {
+        playStopBtn.setToggleState(mixer.isLocalPlaying(), juce::dontSendNotification);
+        playStopBtn.setButtonText(mixer.isLocalPlaying() ? "PLAYING" : "STOPPED");
+    }
+
     if (mixer.isHostCurrentlyProvidingTempo())
     {
         double hostBpm = mixer.getMasterBpm();
@@ -469,6 +500,8 @@ void CastingCouchAudioProcessorEditor::resized()
     // Row 2: Library Path & Scanner Status Bar
     auto libRow = area.removeFromTop(28).reduced(8, 2);
     folderBtn.setBounds(libRow.removeFromLeft(80));
+    libRow.removeFromLeft(6);
+    scanBtn.setBounds(libRow.removeFromLeft(60));
     libRow.removeFromLeft(6);
     rescanBtn.setBounds(libRow.removeFromLeft(68));
     libRow.removeFromLeft(8);

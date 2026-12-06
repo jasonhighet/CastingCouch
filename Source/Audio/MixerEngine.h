@@ -43,6 +43,10 @@ public:
     bool isLocalPlaying() const noexcept { return localTransportPlaying.load(std::memory_order_relaxed); }
     bool isEffectivelyPlaying() const noexcept { return effectivelyPlaying.load(std::memory_order_relaxed); }
 
+    // When on, the local transport follows the host's: it starts when the host starts and stops when the host
+    // stops, and can still be started by hand while the host is stopped. Off: it runs on its own (the default).
+    void setStopWithHost(bool follow) noexcept { stopWithHost.store(follow, std::memory_order_relaxed); }
+
     void setHostSyncEnabled(bool sync) noexcept { hostSyncEnabled.store(sync, std::memory_order_relaxed); }
     bool isHostSyncEnabled() const noexcept { return hostSyncEnabled.load(std::memory_order_relaxed); }
     bool isHostCurrentlyProvidingTempo() const noexcept { return hostProvidingTempo.load(std::memory_order_relaxed); }
@@ -87,6 +91,8 @@ private:
     std::atomic<int> targetRoot { 2 }; // D
     std::atomic<int> targetMode { static_cast<int>(ScaleMode::Minor) };
 
+    std::atomic<bool> stopWithHost { false };
+    bool hostWasPlaying = false;
     std::atomic<bool> hostSyncEnabled { true };
     std::atomic<bool> hostProvidingTempo { false };
     std::atomic<bool> localTransportPlaying { true };

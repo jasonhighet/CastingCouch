@@ -9,6 +9,24 @@ CastingCouchAudioProcessor::CastingCouchAudioProcessor()
                      .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       libraryScanner(sampleDatabase)
 {
+    keyParam = new juce::AudioParameterChoice(
+        juce::ParameterID { "key", 1 }, "Key",
+        juce::StringArray { "Any", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" },
+        3); // D
+    modeParam = new juce::AudioParameterChoice(
+        juce::ParameterID { "mode", 1 }, "Mode", juce::StringArray { "Minor", "Major" }, 0);
+    addParameter(keyParam);   // kKeyParamIndex
+    addParameter(modeParam);  // kModeParamIndex
+    keyParam->addListener(this);
+    modeParam->addListener(this);
+
+    // In Halloumi Shuffler, play and pause follow the DJ's transport; the play button still works while paused
+    if (isHostedByShuffler())
+    {
+        mixerEngine.setStopWithHost(true);
+        mixerEngine.setLocalPlaying(false);
+    }
+
     auto appDataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
                           .getChildFile("CastingCouch");
     appDataDir.createDirectory();
@@ -25,10 +43,10 @@ CastingCouchAudioProcessor::CastingCouchAudioProcessor()
     }
     sampleLibraryFolder = defaultFolder;
 
-    if (sampleLibraryFolder.isDirectory())
+    // A plug-in runs inside the host's process (a DJ set, a session), so it doesn't scan until asked
+    if (scansLibraryOnStartup() && sampleLibraryFolder.isDirectory())
     {
-        bool hasExisting = (sampleDatabase.getTotalSampleCount() > 0);
-        libraryScanner.startScan(sampleLibraryFolder, false, hasExisting);
+        scanLibraryForChanges();
     }
     else if (sampleDatabase.getTotalSampleCount() > 0)
     {
@@ -38,6 +56,9 @@ CastingCouchAudioProcessor::CastingCouchAudioProcessor()
 
 CastingCouchAudioProcessor::~CastingCouchAudioProcessor()
 {
+    keyParam->removeListener(this);
+    modeParam->removeListener(this);
+    cancelPendingUpdate();
     stemSeparator.shutdown();
     libraryScanner.stopScan();
     sampleDatabase.close();
@@ -136,6 +157,70 @@ void CastingCouchAudioProcessor::setSampleLibraryFolder(const juce::File& folder
     }
 }
 
+void CastingCouchAudioProcessor::scanLibraryForChanges()
+{
+    if (sampleLibraryFolder.isDirectory())
+    {
+        const bool hasExisting = (sampleDatabase.getTotalSampleCount() > 0);
+        libraryScanner.startScan(sampleLibraryFolder, false, hasExisting);
+    }
+}
+
+bool CastingCouchAudioProcessor::isHostedByShuffler()
+{
+    return juce::File::getSpecialLocation(juce::File::hostApplicationPath)
+        .getFileName().startsWithIgnoreCase("Halloumi.Shuffler");
+}
+
+void CastingCouchAudioProcessor::setTargetHarmonyFromUI(int rootPitchClass, ScaleMode mode)
+{
+    applyHarmony(rootPitchClass, mode);
+    setHarmonyParameters(rootPitchClass, mode);
+}
+
+void CastingCouchAudioProcessor::setHarmonyParameters(int rootPitchClass, ScaleMode mode)
+{
+    const int keyIndex = rootPitchClass < 0 ? 0 : (rootPitchClass % 12) + 1;
+    const int modeIndex = mode == ScaleMode::Major ? 1 : 0;
+
+    if (keyParam->getIndex() != keyIndex)
+    {
+        keyParam->beginChangeGesture();
+        *keyParam = keyIndex;
+        keyParam->endChangeGesture();
+    }
+
+    if (modeParam->getIndex() != modeIndex)
+    {
+        modeParam->beginChangeGesture();
+        *modeParam = modeIndex;
+        modeParam->endChangeGesture();
+    }
+}
+
+void CastingCouchAudioProcessor::applyHarmony(int rootPitchClass, ScaleMode mode)
+{
+    if (mixerEngine.getTargetRootPitchClass() == rootPitchClass && mixerEngine.getTargetScaleMode() == mode)
+        return;
+
+    mixerEngine.setTargetHarmony(rootPitchClass, mode);
+    harmonyChangeCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+void CastingCouchAudioProcessor::parameterValueChanged(int, float)
+{
+    // May arrive on the audio thread (automation); setTargetHarmony touches the slots' assets, so apply it on
+    // the message thread
+    triggerAsyncUpdate();
+}
+
+void CastingCouchAudioProcessor::handleAsyncUpdate()
+{
+    const int keyIndex = keyParam->getIndex();
+    const ScaleMode mode = modeParam->getIndex() == 1 ? ScaleMode::Major : ScaleMode::Minor;
+    applyHarmony(keyIndex == 0 ? -1 : keyIndex - 1, mode);
+}
+
 void CastingCouchAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     juce::XmlElement xml("CastingCouchState");
@@ -183,7 +268,8 @@ void CastingCouchAudioProcessor::resetState()
         slot.setSpeedMultiplier(1.0f);
     }
 
-    mixerEngine.setTargetHarmony(2, ScaleMode::Minor); // D minor
+    applyHarmony(2, ScaleMode::Minor); // D minor
+    setHarmonyParameters(2, ScaleMode::Minor);
     mixerEngine.setMasterBpm(100.0);
     mixerEngine.setMasterGainDb(0.0f);
     mixerEngine.setHostSyncEnabled(true);
@@ -205,7 +291,8 @@ void CastingCouchAudioProcessor::setStateInformation(const void* data, int sizeI
 
     int tRoot = xmlState->getIntAttribute("targetRoot", 2);
     auto tMode = static_cast<ScaleMode>(xmlState->getIntAttribute("targetMode", static_cast<int>(ScaleMode::Minor)));
-    mixerEngine.setTargetHarmony(tRoot, tMode);
+    applyHarmony(tRoot, tMode);
+    setHarmonyParameters(tRoot, tMode);
     mixerEngine.setMasterBpm(xmlState->getDoubleAttribute("masterBpm", 100.0));
     mixerEngine.setMasterGainDb(static_cast<float>(xmlState->getDoubleAttribute("masterGainDb", 0.0)));
     mixerEngine.setHostSyncEnabled(xmlState->getBoolAttribute("hostSync", true));

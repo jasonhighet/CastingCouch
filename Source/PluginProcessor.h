@@ -9,7 +9,9 @@
 namespace castingcouch
 {
 
-class CastingCouchAudioProcessor : public juce::AudioProcessor
+class CastingCouchAudioProcessor : public juce::AudioProcessor,
+                                   private juce::AudioProcessorParameter::Listener,
+                                   private juce::AsyncUpdater
 {
 public:
     CastingCouchAudioProcessor();
@@ -56,7 +58,37 @@ public:
     juce::File getSampleLibraryFolder() const { return sampleLibraryFolder; }
     void setSampleLibraryFolder(const juce::File& folder, bool forceReindex = false);
 
+    // Scans the library folder for new and changed files (not a full reindex)
+    void scanLibraryForChanges();
+
+    // The library is scanned on start-up only in the standalone app; a plug-in scans when asked
+    bool scansLibraryOnStartup() const { return wrapperType == wrapperType_Standalone; }
+
+    // Target key from the UI: sets the Key and Mode parameters (so the host sees them) and applies them.
+    // rootPitchClass -1 means any key.
+    void setTargetHarmonyFromUI(int rootPitchClass, ScaleMode mode);
+
+    // Goes up each time the target key changes, from the host or the UI, so the editor can follow it
+    int getHarmonyChangeCount() const noexcept { return harmonyChangeCount.load(std::memory_order_relaxed); }
+
+    // Host parameters, in this order (VST2 indices 0 and 1):
+    //   Key:  "Any", "C", "C#", ... "B"  (normalised value = choice / 12; Any = 0, C = 1/12, B = 1)
+    //   Mode: "Minor", "Major"            (normalised value 0 = minor, 1 = major)
+    static constexpr int kKeyParamIndex = 0;
+    static constexpr int kModeParamIndex = 1;
+
 private:
+    void parameterValueChanged(int parameterIndex, float newValue) override;
+    void parameterGestureChanged(int, bool) override {}
+    void handleAsyncUpdate() override;
+    void applyHarmony(int rootPitchClass, ScaleMode mode);
+    void setHarmonyParameters(int rootPitchClass, ScaleMode mode);
+    static bool isHostedByShuffler();
+
+    juce::AudioParameterChoice* keyParam = nullptr;
+    juce::AudioParameterChoice* modeParam = nullptr;
+    std::atomic<int> harmonyChangeCount { 0 };
+
     SampleDatabase sampleDatabase;
     LibraryScanner libraryScanner;
     MixerEngine mixerEngine;

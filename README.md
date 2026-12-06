@@ -29,6 +29,11 @@ CastingCouch is a JUCE 8 (C++20) VST3 plugin and standalone desktop application 
    - **Raw Mode (Default):** Drags the original on-disk file directly into Ableton Live.
    - **Rendered Mode (`Ctrl`/`Cmd` + Drag or Toolbar Toggle):** Offline renders the slot (or the entire 8-slot **Master Stack**) through Signalsmith Stretch at the project BPM and target key into `%LOCALAPPDATA%\CastingCouch\Bounces\` and initiates an OS file drag into Ableton Live.
 
+5. **Host Parameters, Library Scans & Halloumi Shuffler**
+   - **Key** (VST2 parameter 0) and **Mode** (parameter 1) are host parameters, so a host can set, map or automate the target key. Key has 13 choices, `Any, C, C#, ... B`: its normalised value is `choice / 12` (Any = 0, C = 1/12, D = 3/12, B = 1). Mode is `Minor` (0) or `Major` (1). Changing either re-transposes the loaded slots and the browser's key filter, as the toolbar's key boxes do.
+   - **Library scans:** the standalone app scans the library folder for new and changed files on start-up. The plug-in doesn't (it runs inside the host's process, possibly during a set): press **Scan** for the same scan, or **Rescan** to read every file again.
+   - **Halloumi Shuffler:** when the host is `Halloumi.Shuffler.exe`, the transport follows Shuffler's: it plays when Shuffler plays and stops when Shuffler pauses, and **PLAY** still starts it by hand while Shuffler is paused. In other hosts it runs on its own transport as before. Warped loops lock to the host's beat position, so a host that sends its bar-aligned position (`ppqPos`, beat 0 on bar 1) gets loops on its bars.
+
 ---
 
 ## Building (`VST2`, `VST3` & `Standalone`)

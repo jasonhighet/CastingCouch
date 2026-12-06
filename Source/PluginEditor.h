@@ -47,6 +47,7 @@ private:
 
     // Library Bar Controls
     juce::TextButton folderBtn { "Folder..." };
+    juce::TextButton scanBtn { "Scan" };
     juce::TextButton rescanBtn { "Rescan" };
     juce::TextButton loadStateBtn { "Load State..." };
     juce::TextButton saveStateBtn { "Save State..." };
@@ -67,6 +68,9 @@ private:
     static juce::File getLastStateDirectory();
     static void setLastStateDirectory(const juce::File& dir);
     void updateUIFromProcessorState();
+    void showHarmonyFromEngine();
+
+    int lastHarmonyChangeCount = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CastingCouchAudioProcessorEditor)
 };

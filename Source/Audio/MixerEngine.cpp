@@ -65,6 +65,7 @@ void MixerEngine::processBlock(juce::AudioBuffer<float>& buffer,
     // Query Host PlayHead (PRD Section 2 & 5.2)
     bool hostIsPlaying = false;
     bool gotHostTempo = false;
+    bool gotHostBeat = false;
     double activeBpm = masterBpm.load(std::memory_order_relaxed);
     double blockStartBeat = internalBeatAccum;
 
@@ -89,12 +90,17 @@ void MixerEngine::processBlock(juce::AudioBuffer<float>& buffer,
                 {
                     blockStartBeat = *ppqOpt;
                     internalBeatAccum = blockStartBeat;
+                    gotHostBeat = true;
                 }
             }
         }
     }
 
     hostProvidingTempo.store(gotHostTempo, std::memory_order_relaxed);
+
+    if (stopWithHost.load(std::memory_order_relaxed) && hostIsPlaying != hostWasPlaying)
+        localTransportPlaying.store(hostIsPlaying, std::memory_order_relaxed);
+    hostWasPlaying = hostIsPlaying;
 
     // PRD Section 5.2: Independent Audition Mode enables stack auditioning even when host DAW is paused
     const bool localPlay = localTransportPlaying.load(std::memory_order_relaxed);
@@ -134,7 +140,8 @@ void MixerEngine::processBlock(juce::AudioBuffer<float>& buffer,
     }
 
     currentBeatPosition.store(blockStartBeat, std::memory_order_relaxed);
-    if (!hostIsPlaying)
+    // Count beats ourselves unless the host gave this block's position (a host can play without sending one)
+    if (!gotHostBeat)
         internalBeatAccum = blockEndBeat;
 
     // Check if any slot has Solo active
