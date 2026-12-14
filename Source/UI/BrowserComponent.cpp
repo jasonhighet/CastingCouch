@@ -883,16 +883,28 @@ juce::var BrowserComponent::getDragSourceDescription(const juce::SparseSet<int>&
     if (row < 0 || row >= static_cast<int>(results.size()))
         return {};
 
-    const auto& rec = results[static_cast<size_t>(row)];
-    juce::String dragFilePath = rec.filePath;
+    const auto rec = results[static_cast<size_t>(row)];
+    dragSampleOut(rec);
+    return rec.filePath;
+}
 
-    if (juce::File(dragFilePath).existsAsFile())
+void BrowserComponent::dragSampleOut(const SampleRecord& rec)
+{
+    juce::File fileToDrag(rec.filePath);
+    if (!fileToDrag.existsAsFile())
+        return;
+
+    if (mixerEngine.isDragOutRendered())
     {
-        juce::StringArray files { dragFilePath };
-        juce::DragAndDropContainer::performExternalDragDropOfFiles(files, false, this);
+        juce::MouseCursor::showWaitCursor();
+        auto rendered = BounceExporter::renderSampleRecordToWav(mixerEngine, rec);
+        juce::MouseCursor::hideWaitCursor();
+        if (!rendered.existsAsFile())
+            return;
+        fileToDrag = rendered;
     }
 
-    return dragFilePath;
+    juce::DragAndDropContainer::performExternalDragDropOfFiles({ fileToDrag.getFullPathName() }, false, this);
 }
 
 void BrowserComponent::autoFillEmptySlots()

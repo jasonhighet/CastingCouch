@@ -72,9 +72,16 @@ public:
     // Finds the first empty slot (0..7), or cycles round-robin if all are full
     int getNextAvailableSlotIndex();
 
-private:
+    // Dragging samples out of the app: false hands over the original file untouched,
+    // true renders it at the current tempo, key and speed and hands over that copy.
+    void setDragOutRendered(bool rendered) noexcept { dragOutRendered.store(rendered, std::memory_order_relaxed); }
+    bool isDragOutRendered() const noexcept { return dragOutRendered.load(std::memory_order_relaxed); }
+
+    // Decodes a sample as loading it into a slot does (message thread only)
     std::shared_ptr<LoadedAudioAsset> decodeAndResampleAsset(const SampleRecord& record);
     int computeAutoShiftForRecord(const SampleRecord& record) const;
+
+private:
     void pruneRetiredAssets();
 
     double currentSampleRate = 44100.0;
@@ -94,6 +101,7 @@ private:
     std::atomic<bool> stopWithHost { false };
     bool hostWasPlaying = false;
     std::atomic<bool> hostSyncEnabled { true };
+    std::atomic<bool> dragOutRendered { false };
     std::atomic<bool> hostProvidingTempo { false };
     std::atomic<bool> localTransportPlaying { true };
     std::atomic<bool> effectivelyPlaying { true };

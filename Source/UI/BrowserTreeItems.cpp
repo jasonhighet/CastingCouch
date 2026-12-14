@@ -243,13 +243,8 @@ void SampleTreeItem::itemDoubleClicked(const juce::MouseEvent&)
 
 juce::var SampleTreeItem::getDragSourceDescription()
 {
-    juce::String dragFilePath = sample.filePath;
-    if (juce::File(dragFilePath).existsAsFile())
-    {
-        juce::StringArray files { dragFilePath };
-        juce::DragAndDropContainer::performExternalDragDropOfFiles(files, false, &browser);
-    }
-    return dragFilePath;
+    browser.dragSampleOut(sample);
+    return sample.filePath;
 }
 
 } // namespace castingcouch

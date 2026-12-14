@@ -61,6 +61,7 @@ private:
     juce::TextButton semiDownBtn { "-" };
     juce::TextButton semiUpBtn { "+" };
     juce::TextButton speedBtn { "1x" };
+    juce::TextButton regionBtn { "Full" };
     juce::Slider gainSlider;
     juce::TextButton muteBtn { "M" };
     juce::TextButton soloBtn { "S" };

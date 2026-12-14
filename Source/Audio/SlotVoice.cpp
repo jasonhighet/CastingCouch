@@ -40,6 +40,7 @@ std::shared_ptr<LoadedAudioAsset> SlotVoice::setLoadedAsset(
     autoSemitones.store(autoSemitoneShift, std::memory_order_relaxed);
     manualSemitones.store(0, std::memory_order_relaxed);
     speedMultiplier.store(1.0f, std::memory_order_relaxed);
+    loopRegion.store(static_cast<int>(LoopRegion::Whole), std::memory_order_relaxed);
 
     if (currentAssetUI != nullptr)
     {
@@ -92,9 +93,19 @@ void SlotVoice::renderNextBlock(juce::AudioBuffer<float>& mixBuffer,
     const bool warp = warpEnabled.load(std::memory_order_relaxed);
     const double speedMult = static_cast<double>(speedMultiplier.load(std::memory_order_relaxed));
 
+    // The part of the sample being played; read positions below are relative to its start
+    const RegionSpan region = asset->getRegion(getLoopRegion());
+    const int regionStart = region.startFrame;
+    const int regionFrames = region.numFrames;
+    const double regionFramesD = static_cast<double>(regionFrames);
+    auto toPlayhead = [&](double posInRegion)
+    {
+        return juce::jlimit(0.0f, 1.0f, static_cast<float>((regionStart + posInRegion) / framesD));
+    };
+
     // Beat-locked: warped loops derive their read position directly from the master beat grid,
     // so they start in phase with whatever is already playing and can never drift.
-    const bool beatLocked = isLoop && warp && targetBpm > 20.0 && asset->numBeats > 0.0;
+    const bool beatLocked = isLoop && warp && targetBpm > 20.0 && region.numBeats > 0.0;
 
     // Trigger handling: beat-locked loops start immediately (already phase aligned);
     // free-running loops wait for the quantize boundary; one-shots fire immediately.
@@ -135,10 +146,10 @@ void SlotVoice::renderNextBlock(juce::AudioBuffer<float>& mixBuffer,
         peakLevel.store(0.0f, std::memory_order_relaxed);
         if (beatLocked)
         {
-            double phase = std::fmod(masterBeatPosition * speedMult, asset->numBeats);
+            double phase = std::fmod(masterBeatPosition * speedMult, region.numBeats);
             if (phase < 0.0)
-                phase += asset->numBeats;
-            normalizedPlayhead.store(static_cast<float>(phase / asset->numBeats), std::memory_order_relaxed);
+                phase += region.numBeats;
+            normalizedPlayhead.store(toPlayhead(phase / region.numBeats * regionFramesD), std::memory_order_relaxed);
         }
         return;
     }
@@ -186,17 +197,18 @@ void SlotVoice::renderNextBlock(juce::AudioBuffer<float>& mixBuffer,
 
         for (int i = 0; i < intInputSamples; ++i)
         {
-            int64_t idx = (startIdx + i) % totalAssetFrames;
+            int64_t idx = (startIdx + i) % regionFrames;
             if (idx < 0)
-                idx += totalAssetFrames;
+                idx += regionFrames;
+            idx += regionStart;
             inL[i] = srcL[idx];
             inR[i] = srcR[idx];
         }
 
-        double phase = std::fmod(loopBeat, asset->numBeats);
+        double phase = std::fmod(loopBeat, region.numBeats);
         if (phase < 0.0)
-            phase += asset->numBeats;
-        normalizedPlayhead.store(static_cast<float>(phase / asset->numBeats), std::memory_order_relaxed);
+            phase += region.numBeats;
+        normalizedPlayhead.store(toPlayhead(phase / region.numBeats * regionFramesD), std::memory_order_relaxed);
     }
     else
     {
@@ -215,14 +227,14 @@ void SlotVoice::renderNextBlock(juce::AudioBuffer<float>& mixBuffer,
             int idx = readIndex + i;
             if (isLoop)
             {
-                idx = ((idx % totalAssetFrames) + totalAssetFrames) % totalAssetFrames;
-                inL[i] = srcL[idx];
-                inR[i] = srcR[idx];
+                idx = ((idx % regionFrames) + regionFrames) % regionFrames;
+                inL[i] = srcL[regionStart + idx];
+                inR[i] = srcR[regionStart + idx];
             }
-            else if (idx >= 0 && idx < totalAssetFrames)
+            else if (idx >= 0 && idx < regionFrames)
             {
-                inL[i] = srcL[idx];
-                inR[i] = srcR[idx];
+                inL[i] = srcL[regionStart + idx];
+                inR[i] = srcR[regionStart + idx];
             }
             else
             {
@@ -233,11 +245,10 @@ void SlotVoice::renderNextBlock(juce::AudioBuffer<float>& mixBuffer,
         }
 
         fractionalReadPos = nextReadPos;
-        if (isLoop && fractionalReadPos >= framesD)
-            fractionalReadPos = std::fmod(fractionalReadPos, framesD);
+        if (isLoop && fractionalReadPos >= regionFramesD)
+            fractionalReadPos = std::fmod(fractionalReadPos, regionFramesD);
 
-        normalizedPlayhead.store(juce::jlimit(0.0f, 1.0f, static_cast<float>(fractionalReadPos / framesD)),
-                                 std::memory_order_relaxed);
+        normalizedPlayhead.store(toPlayhead(std::min(fractionalReadPos, regionFramesD)), std::memory_order_relaxed);
 
         useStretcher = !(std::abs(totalSemi) < 0.001f && std::abs(timeRatio - 1.0) < 0.001 &&
                          intInputSamples == safeOutSamples);

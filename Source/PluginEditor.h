@@ -52,6 +52,7 @@ private:
     juce::TextButton loadStateBtn { "Load State..." };
     juce::TextButton saveStateBtn { "Save State..." };
     juce::TextButton clearStateBtn { "Clear State" };
+    juce::ComboBox dragModeBox; // what dragging a sample out hands over: original file or rendered copy
     juce::Label statusLabel;
 
     BrowserComponent browserComponent;

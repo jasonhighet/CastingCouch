@@ -2,12 +2,29 @@
 
 #include "../Metadata/SampleMetadata.h"
 #include "signalsmith-stretch.h"
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <vector>
 
 namespace castingcouch
 {
+
+// Which part of a sample a slot plays: all of it, or only its first or second half
+enum class LoopRegion
+{
+    Whole = 0,
+    FirstHalf,
+    SecondHalf
+};
+
+// The frames and beats of an asset that a loop region covers
+struct RegionSpan
+{
+    int startFrame = 0;
+    int numFrames = 0;
+    double numBeats = 0.0;
+};
 
 struct LoadedAudioAsset
 {
@@ -16,6 +33,19 @@ struct LoadedAudioAsset
     double assetSampleRate = 44100.0;
     double sourceBpm = 120.0;
     double numBeats = 4.0;
+
+    RegionSpan getRegion(LoopRegion region) const noexcept
+    {
+        const int total = stereoBuffer.getNumSamples();
+        const int half = total / 2;
+        switch (region)
+        {
+            case LoopRegion::FirstHalf:  return { 0, std::max(1, half), numBeats * 0.5 };
+            case LoopRegion::SecondHalf: return { half, std::max(1, total - half), numBeats * 0.5 };
+            case LoopRegion::Whole:      break;
+        }
+        return { 0, total, numBeats };
+    }
 };
 
 class SlotVoice
@@ -75,6 +105,10 @@ public:
     void setSpeedMultiplier(float mult) noexcept { speedMultiplier.store(mult, std::memory_order_relaxed); }
     float getSpeedMultiplier() const noexcept { return speedMultiplier.load(std::memory_order_relaxed); }
 
+    // Part of the sample the slot plays (and exports); dragging out always hands over the whole sample
+    void setLoopRegion(LoopRegion r) noexcept { loopRegion.store(static_cast<int>(r), std::memory_order_relaxed); }
+    LoopRegion getLoopRegion() const noexcept { return static_cast<LoopRegion>(loopRegion.load(std::memory_order_relaxed)); }
+
     // Trigger one-shot or queue quantized slot launch
     void triggerFromStart() noexcept { triggerPending.store(true, std::memory_order_relaxed); }
 
@@ -108,6 +142,7 @@ private:
     std::atomic<int> autoSemitones { 0 };
     std::atomic<int> manualSemitones { 0 };
     std::atomic<float> speedMultiplier { 1.0f };
+    std::atomic<int> loopRegion { static_cast<int>(LoopRegion::Whole) };
     std::atomic<bool> triggerPending { false };
 
     std::atomic<float> normalizedPlayhead { 0.0f };

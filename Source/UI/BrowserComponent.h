@@ -73,6 +73,9 @@ public:
 
     void loadSampleToSlot(int slotIdx, const SampleRecord& rec);
     void loadSampleToNextSlot(const SampleRecord& rec);
+
+    // Drags a sample out of the app: the original file, or a rendered copy if the drag mode says so
+    void dragSampleOut(const SampleRecord& rec);
     void previewSample(const SampleRecord& rec);
 
     int getResultCount() const { return static_cast<int>(results.size()); }

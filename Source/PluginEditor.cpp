@@ -39,6 +39,19 @@ CastingCouchAudioProcessorEditor::CastingCouchAudioProcessorEditor(CastingCouchA
     };
     addAndMakeVisible(hostSyncBtn);
 
+    // Drag-out mode: original file (for editing in the DAW) or a rendered copy at tempo/key/speed
+    dragModeBox.addItem("Drag: Original", 1);
+    dragModeBox.addItem("Drag: Rendered", 2);
+    dragModeBox.setSelectedId(mixer.isDragOutRendered() ? 2 : 1, juce::dontSendNotification);
+    dragModeBox.setTooltip("Dragging a sample out of the browser or a slot gives:\n"
+                           "Original - the untouched source file\n"
+                           "Rendered - a new WAV at the current tempo, key and speed");
+    dragModeBox.onChange = [this]()
+    {
+        audioProcessor.getMixer().setDragOutRendered(dragModeBox.getSelectedId() == 2);
+    };
+    addAndMakeVisible(dragModeBox);
+
     // Master BPM: drop-down of common tempos (65-130 in 5s), text still editable
     for (int bpm = 65, id = 1; bpm <= 130; bpm += 5, ++id)
         bpmBox.addItem(juce::String(bpm), id);
@@ -512,6 +525,8 @@ void CastingCouchAudioProcessorEditor::resized()
     libRow.removeFromRight(6);
     loadStateBtn.setBounds(libRow.removeFromRight(86));
     libRow.removeFromRight(8);
+    dragModeBox.setBounds(libRow.removeFromRight(130));
+    libRow.removeFromRight(8);
 
     statusLabel.setBounds(libRow);
 
@@ -641,6 +656,7 @@ void CastingCouchAudioProcessorEditor::updateUIFromProcessorState()
     browserComponent.setTargetBpm(mixer.getMasterBpm());
     masterGainSlider.setValue(mixer.getMasterGainDb(), juce::dontSendNotification);
     hostSyncBtn.setToggleState(mixer.isHostSyncEnabled(), juce::dontSendNotification);
+    dragModeBox.setSelectedId(mixer.isDragOutRendered() ? 2 : 1, juce::dontSendNotification);
 
     auto qg = mixer.getQuantizeGrid();
     int qId = 1;

@@ -230,6 +230,7 @@ void CastingCouchAudioProcessor::getStateInformation(juce::MemoryBlock& destData
     xml.setAttribute("masterBpm", mixerEngine.getMasterBpm());
     xml.setAttribute("masterGainDb", static_cast<double>(mixerEngine.getMasterGainDb()));
     xml.setAttribute("hostSync", mixerEngine.isHostSyncEnabled());
+    xml.setAttribute("dragOutRendered", mixerEngine.isDragOutRendered());
     xml.setAttribute("quantizeGrid", static_cast<int>(mixerEngine.getQuantizeGrid()));
 
     for (int i = 0; i < MixerEngine::kNumSlots; ++i)
@@ -247,6 +248,7 @@ void CastingCouchAudioProcessor::getStateInformation(juce::MemoryBlock& destData
             slotEl->setAttribute("warp", slot.isWarpEnabled());
             slotEl->setAttribute("manualSemi", slot.getManualSemitoneOffset());
             slotEl->setAttribute("speedMult", static_cast<double>(slot.getSpeedMultiplier()));
+            slotEl->setAttribute("loopRegion", static_cast<int>(slot.getLoopRegion()));
         }
     }
 
@@ -266,6 +268,7 @@ void CastingCouchAudioProcessor::resetState()
         slot.setWarpEnabled(true);
         slot.setManualSemitoneOffset(0);
         slot.setSpeedMultiplier(1.0f);
+        slot.setLoopRegion(LoopRegion::Whole);
     }
 
     applyHarmony(2, ScaleMode::Minor); // D minor
@@ -296,6 +299,7 @@ void CastingCouchAudioProcessor::setStateInformation(const void* data, int sizeI
     mixerEngine.setMasterBpm(xmlState->getDoubleAttribute("masterBpm", 100.0));
     mixerEngine.setMasterGainDb(static_cast<float>(xmlState->getDoubleAttribute("masterGainDb", 0.0)));
     mixerEngine.setHostSyncEnabled(xmlState->getBoolAttribute("hostSync", true));
+    mixerEngine.setDragOutRendered(xmlState->getBoolAttribute("dragOutRendered", false));
     int qg = xmlState->getIntAttribute("quantizeGrid", static_cast<int>(MixerEngine::QuantizeGrid::OneBar));
     mixerEngine.setQuantizeGrid(static_cast<MixerEngine::QuantizeGrid>(qg));
 
@@ -318,6 +322,7 @@ void CastingCouchAudioProcessor::setStateInformation(const void* data, int sizeI
                 slot.setWarpEnabled(slotEl->getBoolAttribute("warp", true));
                 slot.setManualSemitoneOffset(slotEl->getIntAttribute("manualSemi", 0));
                 slot.setSpeedMultiplier(static_cast<float>(slotEl->getDoubleAttribute("speedMult", 1.0)));
+                slot.setLoopRegion(static_cast<LoopRegion>(juce::jlimit(0, 2, slotEl->getIntAttribute("loopRegion", 0))));
             }
         }
     }

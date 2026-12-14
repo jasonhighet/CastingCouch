@@ -90,6 +90,22 @@ SlotRowComponent::SlotRowComponent(int slotIdx,
     };
     addAndMakeVisible(speedBtn);
 
+    regionBtn.setTooltip("Part of the sample to loop: the whole sample, its first half or its second half. "
+                         "Exports follow this; dragging out always hands over the whole sample.");
+    regionBtn.setColour(juce::TextButton::buttonOnColourId, Theme::accentCyan.withAlpha(0.55f));
+    regionBtn.onClick = [this]()
+    {
+        auto& slot = mixerEngine.getSlot(slotIndex);
+        switch (slot.getLoopRegion())
+        {
+            case LoopRegion::Whole:      slot.setLoopRegion(LoopRegion::FirstHalf); break;
+            case LoopRegion::FirstHalf:  slot.setLoopRegion(LoopRegion::SecondHalf); break;
+            case LoopRegion::SecondHalf: slot.setLoopRegion(LoopRegion::Whole); break;
+        }
+        syncFromEngine();
+    };
+    addAndMakeVisible(regionBtn);
+
     gainSlider.setSliderStyle(juce::Slider::LinearHorizontal);
     gainSlider.setRange(-36.0, 6.0, 0.1);
     gainSlider.setValue(0.0, juce::dontSendNotification);
@@ -175,6 +191,10 @@ void SlotRowComponent::syncFromEngine()
     if (std::abs(mult - 0.5f) < 0.05f) speedBtn.setButtonText("1/2x");
     else if (std::abs(mult - 2.0f) < 0.05f) speedBtn.setButtonText("2x");
     else speedBtn.setButtonText("1x");
+
+    const auto region = slot.getLoopRegion();
+    regionBtn.setButtonText(region == LoopRegion::FirstHalf ? "1st" : region == LoopRegion::SecondHalf ? "2nd" : "Full");
+    regionBtn.setToggleState(region != LoopRegion::Whole, juce::dontSendNotification);
 
     repaint();
 }
@@ -284,13 +304,17 @@ void SlotRowComponent::startSlotFileDrag(const juce::MouseEvent& e)
     if (asset == nullptr)
         return;
 
-    // Dragging is always a direct link to the original sample file
-    juce::String fileToDrag = asset->metadata.filePath;
-    if (juce::File(fileToDrag).existsAsFile())
+    // Original file untouched, or a copy rendered as the slot plays (tempo, key, speed, gain)
+    juce::File fileToDrag(asset->metadata.filePath);
+    if (mixerEngine.isDragOutRendered())
     {
-        juce::StringArray files { fileToDrag };
-        juce::DragAndDropContainer::performExternalDragDropOfFiles(files, false, this);
+        juce::MouseCursor::showWaitCursor();
+        fileToDrag = BounceExporter::renderSlotToWav(slot, mixerEngine);
+        juce::MouseCursor::hideWaitCursor();
     }
+
+    if (fileToDrag.existsAsFile())
+        juce::DragAndDropContainer::performExternalDragDropOfFiles({ fileToDrag.getFullPathName() }, false, this);
 }
 
 void SlotRowComponent::paint(juce::Graphics& g)
@@ -322,6 +346,17 @@ void SlotRowComponent::paint(juce::Graphics& g)
         {
             g.setColour(slot.isMuted() ? Theme::textMuted.withAlpha(0.35f) : Theme::accentCyan.withAlpha(0.45f));
             thumbnail.drawChannels(g, waveBounds.reduced(2), 0.0, thumbnail.getTotalLength(), 0.9f);
+        }
+
+        // Dim the half the slot's loop region leaves out
+        const auto region = slot.getLoopRegion();
+        if (region != LoopRegion::Whole)
+        {
+            auto shade = waveBounds;
+            auto unplayed = region == LoopRegion::FirstHalf ? shade.removeFromRight(waveBounds.getWidth() / 2)
+                                                            : shade.removeFromLeft(waveBounds.getWidth() / 2);
+            g.setColour(Theme::bgDarkest.withAlpha(0.65f));
+            g.fillRect(unplayed);
         }
 
         // Playhead line
@@ -394,7 +429,10 @@ void SlotRowComponent::exportSlotAudio()
                           (mixerEngine.getTargetScaleMode() == ScaleMode::Minor ? "m" : "maj");
     juce::String bpmTag = juce::String(static_cast<int>(std::round(mixerEngine.getMasterBpm()))) + "bpm";
     juce::String shiftTag = (totalSemi >= 0 ? "+" : "") + juce::String(totalSemi) + "st";
-    juce::String defaultName = baseName + "_" + bpmTag + "_" + keyTag + "_" + shiftTag + ".wav";
+    juce::String regionTag;
+    if (slot.getLoopRegion() == LoopRegion::FirstHalf) regionTag = "_1sthalf";
+    else if (slot.getLoopRegion() == LoopRegion::SecondHalf) regionTag = "_2ndhalf";
+    juce::String defaultName = baseName + "_" + bpmTag + "_" + keyTag + "_" + shiftTag + regionTag + ".wav";
 
     fileChooser = std::make_unique<juce::FileChooser>(
         "Export Slot " + juce::String(slotIndex + 1) + " (Pitched + Stretched Loop) as WAV",
@@ -415,14 +453,11 @@ void SlotRowComponent::exportSlotAudio()
             result = result.withFileExtension(".wav");
 
         const int sIdx = slotIndex;
-        const double bpm = mixerEngine.getMasterBpm();
-        const int root = mixerEngine.getTargetRootPitchClass();
-        const ScaleMode mode = mixerEngine.getTargetScaleMode();
 
-        (void) juce::Thread::launch([&engine = mixerEngine, sIdx, result, bpm, root, mode]()
+        (void) juce::Thread::launch([&engine = mixerEngine, sIdx, result]()
         {
             auto& slotVoice = engine.getSlot(sIdx);
-            bool ok = BounceExporter::renderSlotToFile(slotVoice, bpm, root, mode, result);
+            bool ok = BounceExporter::renderSlotToFile(slotVoice, engine, result);
             if (!ok)
             {
                 juce::MessageManager::callAsync([path = result.getFullPathName()]()
@@ -469,6 +504,9 @@ void SlotRowComponent::resized()
 
     gainSlider.setBounds(r.removeFromRight(136));
     r.removeFromRight(6);
+
+    regionBtn.setBounds(r.removeFromRight(36));
+    r.removeFromRight(4);
 
     speedBtn.setBounds(r.removeFromRight(36));
     r.removeFromRight(6);
@@ -600,7 +638,7 @@ void MixerComponent::exportMasterMix()
 
         (void) juce::Thread::launch([&engine = mixerEngine, result]()
         {
-            bool ok = BounceExporter::renderMasterStackToFile(engine, 4, result);
+            bool ok = BounceExporter::renderMasterStackToFile(engine, 0, result);
             if (!ok)
             {
                 juce::MessageManager::callAsync([path = result.getFullPathName()]()
